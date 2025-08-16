@@ -1,0 +1,169 @@
+﻿Product Requirements Document (PRD) for Multi-Tenant SaaS Boilerplate (NestJS + Next.js)
+1. Introduction
+1.1 Purpose
+This Product Requirements Document (PRD) defines a reusable, service-agnostic, multi-tenant SaaS boilerplate built with NestJS (backend) and Next.js (frontend). The goal is to provide a secure, scalable foundation that any team can fork and extend to build SaaS products quickly without being tied to a specific domain. The boilerplate emphasizes tenant isolation, dynamic configuration, modularity, and developer experience.
+1.2 Scope
+The boilerplate will:
+* Support multi-tenant architecture with first-class tenant isolation and discovery.
+* Provide a production-ready foundation: auth, RBAC, billing, tenant routing, APIs, dashboards, audit logs, background jobs, and observability.
+* Be service-agnostic and highly extensible via feature modules/plugins, configuration, and event hooks.
+* Ship with batteries-included defaults but allow swappable providers (auth, email, storage, payments).
+* Avoid requiring containers for local development by default while remaining deployable to containers/clouds [[memory:3077791]].
+1.3 Definitions
+* Tenant: A customer account operating under a subdomain or custom domain with isolated data and configuration.
+* System Owner: Platform administrators who manage tenants, system configuration, and global settings.
+* Module/Plugin: A self-contained feature package that can be enabled/disabled per tenant (e.g., Webhooks, File Storage, Email).
+* Environment Secret: Sensitive configuration value stored securely and injected at runtime.
+2. System Overview
+2.1 Architecture
+* Multi-Tenancy:
+   * Tenant discovery via subdomain and custom domain mapping (e.g., tenant.example.com or example.com mapped to tenant slug).
+   * Default isolation using PostgreSQL Row-Level Security (RLS) with `tenant_id` on all tenant-scoped tables.
+   * Extensible strategy to support schema-per-tenant and database-per-tenant for advanced deployments.
+* Technology Stack:
+   * Frontend: Next.js 14 (App Router) with TypeScript, Tailwind CSS, TanStack Query, form libs, and component library.
+   * Backend: NestJS 10 (TypeScript) exposing REST APIs with OpenAPI/Swagger; Guards/Interceptors for tenant scoping; class-validator.
+   * ORM/DB: Prisma + PostgreSQL with RLS for isolation and Prisma middlewares to enforce tenant scoping.
+   * Cache/Queue: Redis for caching and BullMQ for background jobs.
+   * Storage: S3-compatible object storage (AWS S3, Cloudflare R2, MinIO) via abstracted provider interface.
+   * Email: Provider-agnostic (Postmark, SendGrid, SES) behind an email service interface.
+   * Payments: Stripe for subscriptions (metered and seat-based) with swappable adapter.
+   * Observability: OpenTelemetry traces/metrics/logs; Sentry for error reporting.
+* Security: JWT-based API auth, session-based web auth, RBAC, CSRF protection for web, rate limiting, Helmet, strict CSP, audit logs.
+* Deployment: Local dev via Node.js + PostgreSQL + Redis; optional Docker Compose; deployable to Vercel (web), Render/Fly/Heroku/AWS (API). No Docker required for local by default [[memory:3077791]].
+2.2 Objectives
+* Enable rapid delivery of new SaaS products by providing a solid, extensible base.
+* Ensure strict tenant isolation and safe-by-default patterns in code and database.
+* Provide robust admin and tenant dashboards with billing and usage insights.
+* Offer a plugin/module system to add or replace features without forking core code.
+* Deliver an excellent developer experience (DX) with scripts, generators, and documentation.
+3. Functional Requirements
+3.1 Tenant Registration and Management
+* Self-serve signup flow (email/password, social login optional) creating a tenant and first admin member.
+* Domain management: subdomain provisioning (e.g., tenant.myapp.com) and custom domain mapping with verification.
+* Tenant settings: name, logo/brand, locale, timezone, theme, feature flags, email sender, storage region.
+* Onboarding wizard to guide first-time setup (branding, billing, invite team, enable modules).
+* Tenant lifecycle: suspend/reactivate, delete (soft-delete with retention), export data (GDPR).
+3.2 User Management and RBAC
+* Personas:
+   * System Owner: full system-level administration.
+   * Tenant Admin: manage tenant settings, billing, members, API keys, and modules.
+   * Member: standard application access per assigned roles/permissions.
+   * Viewer: read-only access.
+* Roles and permissions: role templates + granular permissions; per-tenant role assignments.
+* Invitation and membership management; email invites; SSO/OAuth (Google, Microsoft) optional.
+3.3 Billing and Subscriptions
+* Stripe integration: products, prices (recurring), free trials, coupons, proration, seat-based, and metered usage.
+* Subscription lifecycle via webhooks: create, upgrade/downgrade, cancel, dunning.
+* Tenant billing portal access and invoice history.
+* Usage tracking primitives (events, counters) for metered billing.
+3.4 Modules/Plugins (Extensibility)
+* Module system with registration, enable/disable per tenant, configuration UI, and access control.
+* Core modules included:
+   * API Keys: create/rotate tenant-scoped API keys.
+   * Webhooks: inbound endpoints and outbound deliveries with retries, signing, and replay.
+   * Files: tenant-scoped uploads to storage provider; presigned upload/download.
+   * Email: transactional email sending with templates and per-tenant sender identities.
+   * Audit Logs: actor, action, resource, timestamp, metadata with search.
+   * Notifications: in-app and email notifications with preferences.
+* Example extension points: event bus (Nest EventEmitter) and HTTP middleware hooks.
+3.5 APIs
+* Public API: REST with versioning; tenant-scoped via header or API key; rate-limited per tenant.
+* Admin API: system-owner endpoints for tenant management and operations.
+* OpenAPI/Swagger docs auto-generated and published per environment.
+3.6 Frontend (Next.js)
+* Multi-tenant routing using Next.js middleware to resolve tenant by host and inject `tenant` context.
+* Admin app (system owner) and tenant dashboard with settings, members, billing, modules, audit logs.
+* Component library and design tokens for branding; light/dark themes; i18n.
+3.7 Background Jobs and Scheduling
+* BullMQ workers with per-tenant job context and concurrency controls.
+* Scheduled jobs (cron) for billing sync, cleanup, retries.
+3.8 Observability, Logs, and Analytics
+* Structured logs with correlation IDs (request ID, tenant ID, user ID).
+* OpenTelemetry traces; Prometheus-compatible metrics; Sentry for exceptions.
+* Usage analytics at tenant and system level.
+3.9 Configuration and Feature Flags
+* Configuration precedence: system defaults → tenant overrides → environment secrets.
+* Feature flags per tenant (on/off, percentage rollout); adapter-friendly (e.g., Unleash, ConfigCat, or internal).
+3.10 Compliance and Data Protection
+* GDPR-ready: data export, deletion, and retention policies.
+* PII minimization, encryption at rest/in transit, key rotation.
+4. Technical Requirements
+4.1 Backend (NestJS)
+* Modules: Auth, Tenancy, Users, Memberships, RBAC, Billing, API Keys, Webhooks, Files, Email, Audit Logs, Health.
+* Tenant context propagation:
+   * Next.js resolves tenant and forwards as header/JWT claim.
+   * NestJS `TenantContextInterceptor` attaches `tenantId` to request context.
+   * Prisma middleware appends `tenant_id` filter automatically for tenant-scoped models.
+* Validation and serialization: class-validator/class-transformer; global exception filters.
+* Security: JWT for API, cookie sessions for web; CSRF for web; rate limiting on IP and tenant.
+* Testing: Jest unit/integration; supertest for API.
+4.2 Frontend (Next.js)
+* App Router structure with server components and server actions where applicable.
+* Auth: NextAuth (Auth.js) with credentials and OAuth providers; session stored securely; role/permission checks in UI.
+* Data fetching via server actions and TanStack Query; optimistic updates where safe.
+* Middleware: `middleware.ts` to resolve tenant by host header and route accordingly.
+4.3 Database and Schema (PostgreSQL + Prisma)
+* Core tables: tenants, users, memberships, roles, permissions, role_permissions, invitations, api_keys, webhook_endpoints, webhook_events, audit_logs, plans, subscriptions, invoices, files, notifications.
+* Conventions: `tenant_id` on all tenant-scoped tables; soft-delete; created_at/updated_at; unique composites (tenant_id, slug|name).
+* RLS policies enforcing `tenant_id = current_setting('app.tenant_id')::uuid` with per-request `SET LOCAL` from NestJS.
+* Migrations and seeds via Prisma; example data for local.
+4.4 DevOps and CI/CD
+* Local development: Node.js 20+, pnpm, PostgreSQL, Redis. Optional Docker Compose for services; not required by default [[memory:3077791]].
+* CI: GitHub Actions with lint, typecheck, unit tests, migrations, and preview deployments.
+* CD: Environment-specific config; zero-downtime deploys; DB migrations gating.
+* Secrets: environment variables managed per environment; support for cloud secret managers.
+4.5 Security and Privacy
+* Password hashing with Argon2; MFA (TOTP) optional.
+* CORS, Helmet, CSP; secure cookies; session fixation protection.
+* Audit trails for sensitive actions; admin impersonation with audit.
+5. Non-Functional Requirements
+5.1 Performance
+* P95 API latency: <300ms under nominal load.
+* Support 100+ tenants and 1,000+ concurrent users with linear scalability.
+5.2 Reliability
+* Uptime target: 99.9% (excluding planned maintenance).
+* Graceful degradation when dependent providers fail; retry and DLQ for jobs.
+5.3 Usability
+* Intuitive admin and tenant dashboards; accessible (WCAG AA).
+* Clear empty states and onboarding guides.
+5.4 Maintainability
+* Strong typing, clear boundaries, and documentation; code generators for modules and CRUD scaffolding.
+5.5 Security
+* Regular dependency scanning; threat modeling; least-privilege defaults.
+6. Assumptions and Constraints
+6.1 Assumptions
+* No domain-specific features (e.g., AI/ML) included in the base; teams will add modules as needed.
+* Stripe is the default billing provider but can be swapped via adapter.
+* Next.js App Router and NestJS 10+ are acceptable baselines.
+6.2 Constraints
+* Avoid domain coupling; keep examples generic.
+* Keep local development simple and not container-dependent; containers are optional [[memory:3077791]].
+* RLS as default isolation; alternative strategies provided as guidance.
+7. Future Considerations
+* Marketplace for third-party modules/plugins.
+* Schema-per-tenant and database-per-tenant tooling for very large tenants.
+* Multi-region deployments and data residency controls.
+* Mobile apps and SDKs (React Native) for tenant integration.
+8. Success Metrics
+* Time-to-first-tenant: <60 minutes from clone to live tenant with billing.
+* Developer ramp-up: <1 day to ship a new module end-to-end.
+* Test coverage: >80% for core modules.
+* Zero cross-tenant data access incidents.
+9. Deliverables
+* Monorepo (e.g., Turborepo) structure:
+   * apps/web (Next.js)
+   * apps/api (NestJS)
+   * packages/ui, packages/config, packages/eslint, packages/tsconfig
+* Seed scripts for local/dev; make targets/NPM scripts for common tasks.
+* Example module implementations and documentation.
+ 
+________________
+ 
+References:
+ 
+Architecture diagram references (generic multi-tenant SaaS patterns):
+TBD
+ 
+ 
+ 

@@ -1,0 +1,38 @@
+{
+  "name": "multi-tenant-saas",
+  "version": "1.0.0",
+  "description": "Multi-tenant SaaS boilerplate with NestJS and Next.js",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build:api",
+    "build:api": "cd apps/api && npm run build",
+    "dev:api": "cd apps/api && npm run start:dev",
+    "start:api": "cd apps/api && npm run start",
+    "test": "npm run test:api",
+    "test:api": "cd apps/api && npm run test",
+    "test:e2e": "npm run test:e2e:api",
+    "test:e2e:api": "cd apps/api && npm run test:e2e",
+    "lint": "npm run lint:api",
+    "lint:api": "cd apps/api && npm run lint",
+    "format": "npm run format:api",
+    "format:api": "cd apps/api && npm run format",
+    "clean": "rimraf dist apps/*/dist packages/*/dist",
+    "postinstall": "npm run setup",
+    "setup": "echo 'Setting up multi-tenant SaaS workspace...'"
+  },
+  "devDependencies": {
+    "rimraf": "^6.0.1",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=9.0.0"
+  },
+  "author": "Multi-Tenant SaaS Team",
+  "license": "MIT"
+}
